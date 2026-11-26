@@ -21,9 +21,7 @@ from .config import (
     CATALOG_URL,
     CONTACT,
     HOST,
-    LICENSE_URLS,
     PMTILES_MAX_ZOOM,
-    SPDX,
 )
 
 logger = getLogger(__name__)
@@ -145,21 +143,11 @@ def finalize(*, changed: bool) -> None:
         fieldmaps_publish.push(CATALOG_DIR)
 
 
-def license_fields(src_lic: str | None, src_url: str | None) -> dict:
-    """Map a source license string to SPDX, or `other` linking to its terms."""
-    if (spdx := src_lic) in SPDX:
-        return {
-            "license": spdx,
-            "license_url": f"https://spdx.org/licenses/{spdx}.html",
-        }
-    url = LICENSE_URLS.get(src_lic or "") or src_url or CATALOG_URL
-    return {"license": "other", "license_url": url}
-
-
-def license_name(src_lic: str | None, src_url: str | None) -> str:
-    """Return the SPDX id, or the source's own license name for `other`."""
-    spdx = license_fields(src_lic, src_url)["license"]
-    return src_lic if spdx == "other" and src_lic else spdx
+def license_fields(licence: str | None, licence_url: str | None) -> dict:
+    """Return the SPDX id when licence_url is its SPDX page, else `other`."""
+    if licence and licence_url == f"https://spdx.org/licenses/{licence}.html":
+        return {"license": licence, "license_url": licence_url}
+    return {"license": "other", "license_url": licence_url or CATALOG_URL}
 
 
 def ensure_catalog() -> None:

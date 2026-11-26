@@ -29,7 +29,9 @@ TIERS = ("original", "extended")
 # One row per (source, iso3); picked marks each location's pick.
 METADATA = "explorer/reference/source_metadata/source_metadata.parquet"
 # Provenance columns every staged row carries, as named in METADATA.
-PROVENANCE = ("source", "product", "producer", "publisher", "licence", "url")
+PROVENANCE = ("source", "producer", "publisher", "licence", "url")
+# Licence terms the export reads from METADATA; not carried on the layers.
+TERMS = ("licence_url", "notice")
 # Latin-script names, preferred when a source leaves adm{n}_name empty.
 LATIN = r"[\p{Latin}\p{Common}\p{Inherited}]+"
 _LEVEL_COLS = ("pcode", "name", "name1", "name2", "name3", "type", "srcid")
@@ -83,11 +85,11 @@ def source_path(tier: str, iso3: str) -> Path:
 
 
 def metadata_sql() -> str:
-    """Return SQL with each picked location's key, valid_from and PROVENANCE."""
+    """Return SQL with each picked location's key, valid_from, PROVENANCE and TERMS."""
     keys = sorted(p.parent.name for p in source_dir().glob("*/*_extended.parquet"))
     return f"""
         SELECT lower(iso3) AS key, valid_from::DATE AS valid_from,
-               {", ".join(f"{c}::VARCHAR AS {c}" for c in PROVENANCE)}
+               {", ".join(f"{c}::VARCHAR AS {c}" for c in (*PROVENANCE, *TERMS))}
         FROM read_parquet('{cod_app_root() / METADATA}')
         WHERE picked AND list_contains({keys}, lower(iso3))
         ORDER BY key

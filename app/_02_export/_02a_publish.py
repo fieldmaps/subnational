@@ -7,12 +7,11 @@ import app.config
 from app._01_build.config import ISO3
 from app.adm0 import ADM0_HUMANITARIAN, adm0_path
 from app.config import CATALOG_DIR, COD_APP_URL, GEOMS, MAX_LVL
-from app.publish.config import HOST, INTERNATIONAL_URL, LICENSE_NOTICES
+from app.publish.config import HOST, INTERNATIONAL_URL
 from app.publish.utils import (
     ensure_catalog,
     finalize,
     license_fields,
-    license_name,
     portolan,
     stale_collections,
     tile_collection,
@@ -21,7 +20,7 @@ from app.publish.utils import (
 from app.sources import metadata_sql, one_unit_bases
 from app.utils import get_conn, global_path
 
-from .config import GLOBAL_LICENSE
+from .config import GLOBAL_LICENSE, GLOBAL_LICENSE_URL
 
 # FieldMaps produces the edge-matched layers from cod-app's source layers.
 _PRODUCER = {**HOST, "roles": ["producer", *HOST["roles"]]}
@@ -59,7 +58,7 @@ def main() -> None:
         CATALOG_DIR / "global",
         title="Global edge-matched layers",
         description=_VIEW,
-        **license_fields(GLOBAL_LICENSE, None),
+        **license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL),
         providers=[_PRODUCER],
         processing_notes=notes,
     )
@@ -72,7 +71,7 @@ def main() -> None:
             CATALOG_DIR / folder,
             title=f"ADM{lvl} {geom} (humanitarian view, ODbL)",
             description=f"{_DESCRIPTIONS[geom].format(n=lvl)} {_VIEW}",
-            **license_fields(GLOBAL_LICENSE, None),
+            **license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL),
             providers=[_PRODUCER],
             processing_notes=notes,
         )
@@ -88,7 +87,7 @@ def _publish_codes(when: list[str], notes: str) -> None:
         title="Edge-matched layers by ISO3",
         description=f"The global layers cut by world-view iso3, one collection each. "
         f"{_VIEW}",
-        **license_fields(GLOBAL_LICENSE, None),
+        **license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL),
     )
     conn = get_conn()
     names = dict(
@@ -97,24 +96,30 @@ def _publish_codes(when: list[str], notes: str) -> None:
             f"FROM read_parquet('{adm0_path(ADM0_HUMANITARIAN)}') GROUP BY 1"
         ).fetchall()
     )
+    notices = dict(
+        conn.execute(
+            f"SELECT DISTINCT source, notice FROM ({metadata_sql()}) "
+            "WHERE notice IS NOT NULL"
+        ).fetchall()
+    )
     stale = stale_collections()
     for folder in sorted(
         p.parent for p in (CATALOG_DIR / "iso3").glob("*/adm1_polygons.parquet")
     ):
         code = folder.name
         srcs = conn.execute(
-            f"SELECT DISTINCT product, producer, licence, url "
+            f"SELECT DISTINCT source, producer, licence, url "
             f"FROM '{folder}/adm1_polygons.parquet' WHERE source IS NOT NULL "
             "ORDER BY ALL"
         ).fetchall()
         changed = write_metadata(
             folder,
             title=f"{names[code]} ({code.upper()}) edge-matched layers",
-            description=_code_description(srcs),
-            **license_fields(GLOBAL_LICENSE, None),
+            description=_code_description(srcs, notices),
+            **license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL),
             providers=[_PRODUCER],
             processing_notes=notes,
-            keywords=[code.upper(), *dict.fromkeys(g for g, *_ in srcs if g)],
+            keywords=[code.upper()],
         )
         if (
             app.config.FORCE_PMTILES
@@ -127,33 +132,31 @@ def _publish_codes(when: list[str], notes: str) -> None:
     conn.close()
 
 
-def _code_description(srcs: list[tuple]) -> str:
+def _code_description(srcs: list[tuple], notices: dict[str, str]) -> str:
     """Describe one iso3 collection's layers, sources and required notices."""
     used = "; ".join(
-        f"{name} ({', '.join(filter(None, (license_name(lic, url), url)))})"
-        for _, name, lic, url in srcs
+        f"{name} ({', '.join(filter(None, (lic, url)))})" for _, name, lic, url in srcs
     )
     text = (
         f"Admin levels 1 to {MAX_LVL}, each with polygons, points and lines. "
         + (f"Sources: {used}. " if srcs else "")
         + "Parts no source covers repeat their admin 0 area at every level. "
     )
-    lics = {lic for _, _, lic, _ in srcs if lic in LICENSE_NOTICES}
-    notices = "".join(f" {LICENSE_NOTICES[lic]}" for lic in sorted(lics))
-    return f"{text}{_ADM0} {_VIEW}{notices}"
+    used_notices = sorted({notices[src] for src, *_ in srcs if src in notices})
+    return f"{text}{_ADM0} {_VIEW}" + "".join(f" {n}" for n in used_notices)
 
 
 def _source_notes() -> str:
     """Summarize source and SPDX license counts across the build's source inputs."""
     conn = get_conn()
     rows = conn.execute(
-        f"SELECT source, licence, url FROM ({metadata_sql()}) "
+        f"SELECT source, licence, licence_url FROM ({metadata_sql()}) "
         "WHERE NOT list_contains(?, key)",
         [sorted(one_unit_bases(conn))],
     ).fetchall()
     conn.close()
     srcs = Counter(src for src, _, _ in rows)
-    lics = Counter(license_fields(lic, url)["license"] for _, lic, url in rows)
+    lics = Counter(license_fields(lic, lurl)["license"] for _, lic, lurl in rows)
     src_text = ", ".join(f"{n} from {s}" for s, n in srcs.most_common())
     lic_text = "; ".join(f"{lic} ({n})" for lic, n in lics.most_common())
     return (

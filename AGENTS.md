@@ -18,7 +18,7 @@ Entry point: `uv run -m app` (all stages). Single stage: `uv run -m app --step b
 OCHA-DAP/cod-app picks one source per location and publishes it in the cod-site catalog (`COD_APP_URL`, `https://data.source.coop/hdx/cod-site`). `COD_APP_CATALOG` (default `../../OCHA-DAP/cod-app/catalog`) is read when its `source/` holds every picked location; otherwise the build downloads both into `tmp/cod-app/`, listing locations from the picked rows. This repo never writes to that catalog.
 
 - `source/{iso3}/{iso3}_original.parquet`: the pick cleaned and coded to the COD-AB Specification; `{iso3}_extended.parquet`: the same units extended past coastlines and borders, not edge-matched. Columns `adm{n}_{pcode,name,name1..3,type,srcid}` for n = depth..0, `lang..lang3`, geometry. A location with no pick has no folder and is ADM0 fill.
-- `explorer/reference/source_metadata/source_metadata.parquet`: one row per (`source`, `iso3`), read where `picked`: `product`, `producer`, `publisher`, `licence`, `url`, `valid_from`, `updated`.
+- `explorer/reference/source_metadata/source_metadata.parquet`: one row per (`source`, `iso3`), read where `picked`: `producer`, `publisher`, `licence`, `licence_url`, `notice`, `url`, `valid_from`, `updated`.
 - A location's depth is its original's deepest `adm{n}_pcode` column.
 - Multi-part `PARTS` (`app/config.py`) iso3s (geo, srb) are split by ADM0 clip part: `split_extended` assigns each of the original's units to the clip part it overlaps most, extends each part with topo-tools `edge_extend`, and `conform_extended` writes it as a clean coverage (`topo_detect`, then on any defect each unit part lying wholly inside another unit is cut from the enclosing unit and `topo_clean` runs) to `tmp/build/inputs/{part}_extended.parquet`.
 
@@ -28,7 +28,7 @@ OCHA-DAP/cod-app picks one source per location and publishes it in the cod-site 
 
 `catalog/` is the portolan catalog published to `source.coop/fieldmaps/subnational` and the source of truth: `iso3/{iso3}/` holds the edge-matched layers of one world-view iso3 (`iso3` of `parent.parquet`) for levels 1 to 4, and `global/adm{n}-{geom}/` their union, one collection per layer. Column names stay within 10 characters for Shapefile export.
 
-- `adm{n}_polygons`: `adm{k}_{pcode,name,name1..3,type,srcid}` for k = n..0, `version` (1), `updated` (null), `valid_from` (the pick's `valid_from`), `valid_to`, `lang..lang3`, the pick's `source, product, producer, publisher, licence, url`, the 15 world-view columns of the international ADM0 (`isonum` .. `wld_notes`), `area_sqkm` (Equal Earth), `level` (the deepest real level a unit represents: its source depth up to n, 0 for an ADM0 fill) and geometry. `adm{n}_pcode` is cod-app's P-code; ADM0 fill units take their clip part's `adm0_src` (`JAM_2`, `XKA`) at every level.
+- `adm{n}_polygons`: `adm{k}_{pcode,name,name1..3,type,srcid}` for k = n..0, `version` (1), `updated` (null), `valid_from` (the pick's `valid_from`), `valid_to`, `lang..lang3`, the pick's `source, producer, publisher, licence, url`, the 15 world-view columns of the international ADM0 (`isonum` .. `wld_notes`), `area_sqkm` (Equal Earth), `level` (the deepest real level a unit represents: its source depth up to n, 0 for an ADM0 fill) and geometry. `adm{n}_pcode` is cod-app's P-code; ADM0 fill units take their clip part's `adm0_src` (`JAM_2`, `XKA`) at every level.
 - `adm{n}_points`: `pcode, name..name3, type, srcid, level` (the polygon's `level`), geometry.
 - `adm{n}_lines`: `a_`/`b_` `pcode, name..name3, type, srcid` labelled at the line's own level, `a_iso3`/`b_iso3` (world-view iso3 of each side), `level` 1..n (each line once at the coarsest level it bounds), geometry.
 
@@ -45,7 +45,7 @@ Every build is full: `app/_01_build/` runs one job per world-view iso3 (`WORKERS
 
 ADM0 clip layers: `https://data.source.coop/fieldmaps/international` (or the local `../international/catalog`). The clip is the humanitarian ADM0 with each `CLIP_PARTS` parent (`app/adm0.py`) replaced by its disaggregated parts, renamed `{ISO3}_{n}`. An input key matching a part covers that part; otherwise every part of its iso3 merges under the key.
 
-The export step adds each `LICENSE_NOTICES` attribution (`app/publish/config.py`) to every iso3 collection holding a source under that licence.
+The export step takes licence terms from `source_metadata` only: a source's licence is its STAC `license` when `licence_url` is that id's SPDX page, else `other` linking to `licence_url`, and each source's `notice` is appended to every iso3 collection holding it.
 
 ## Key Constraints
 

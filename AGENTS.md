@@ -15,12 +15,12 @@ Entry point: `uv run -m app` (all stages). Single stage: `uv run -m app --step b
 
 ## Sources
 
-OCHA-DAP/cod-app picks one source per location and publishes it in the cod-site catalog (`COD_APP_URL`, `https://data.source.coop/hdx/cod-site`). `COD_APP_CATALOG` (default `../../OCHA-DAP/cod-app/catalog`) is read when its `source/` has layers; otherwise the build downloads both into `tmp/cod-app/`. This repo never writes to that catalog.
+OCHA-DAP/cod-app picks one source per location and publishes it in the cod-site catalog (`COD_APP_URL`, `https://data.source.coop/hdx/cod-site`). `COD_APP_CATALOG` (default `../../OCHA-DAP/cod-app/catalog`) is read when its `source/` holds every picked location; otherwise the build downloads both into `tmp/cod-app/`, listing locations from the picked rows. This repo never writes to that catalog.
 
 - `source/{iso3}/{iso3}_original.parquet`: the pick cleaned and coded to the COD-AB Specification; `{iso3}_extended.parquet`: the same units extended past coastlines and borders, not edge-matched. Columns `adm{n}_{pcode,name,name1..3,type,srcid}` for n = depth..0, `lang..lang3`, geometry. A location with no pick has no folder and is ADM0 fill.
 - `explorer/reference/source_metadata/source_metadata.parquet`: one row per (`source`, `iso3`), read where `picked`: `product`, `producer`, `publisher`, `licence`, `url`, `valid_from`, `updated`.
 - A location's depth is its original's deepest `adm{n}_pcode` column.
-- `PARTS` (`app/config.py`) iso3s are split by ADM0 clip part: `split_extended` assigns each of the original's units to the clip part it overlaps most, extends each part with topo-tools `edge_extend`, and `conform_extended` writes it as a clean coverage (`topo_detect`, then on any defect each unit part lying wholly inside another unit is cut from the enclosing unit and `topo_clean` runs) to `tmp/build/inputs/{part}_extended.parquet`.
+- Multi-part `PARTS` (`app/config.py`) iso3s (geo, srb) are split by ADM0 clip part: `split_extended` assigns each of the original's units to the clip part it overlaps most, extends each part with topo-tools `edge_extend`, and `conform_extended` writes it as a clean coverage (`topo_detect`, then on any defect each unit part lying wholly inside another unit is cut from the enclosing unit and `topo_clean` runs) to `tmp/build/inputs/{part}_extended.parquet`.
 
 `archive/` (gitignored, never read) holds frozen copies of each earlier source's layers per iso3 as `archive/{src}/{base}/`.
 

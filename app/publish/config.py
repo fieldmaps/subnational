@@ -32,7 +32,6 @@ SPDX = {
     "ODbL-1.0": "ODbL-1.0",
     "CC-BY-3.0-IGO": "CC-BY-3.0-IGO",
     "CC-BY-4.0": "CC-BY-4.0",
-    "CC-BY": "CC-BY-4.0",
     "Creative Commons Attribution for Intergovernmental Organisations": (
         "CC-BY-3.0-IGO"
     ),

@@ -147,8 +147,7 @@ def finalize(*, changed: bool) -> None:
 
 def license_fields(src_lic: str | None, src_url: str | None) -> dict:
     """Map a source license string to SPDX, or `other` linking to its terms."""
-    spdx = SPDX.get(src_lic or "")
-    if spdx:
+    if (spdx := src_lic) in SPDX:
         return {
             "license": spdx,
             "license_url": f"https://spdx.org/licenses/{spdx}.html",

@@ -1,4 +1,4 @@
-"""Shared portolan helpers for the sources and export stages."""
+"""Shared portolan helpers for the build and export stages."""
 
 import json
 import os
@@ -27,8 +27,6 @@ from .config import (
 )
 
 logger = getLogger(__name__)
-
-SOURCE_DIR = CATALOG_DIR / "source"
 
 _CONFIG_YAML = f"""conversion:
   vector:
@@ -157,6 +155,12 @@ def license_fields(src_lic: str | None, src_url: str | None) -> dict:
         }
     url = LICENSE_URLS.get(src_lic or "") or src_url or CATALOG_URL
     return {"license": "other", "license_url": url}
+
+
+def license_name(src_lic: str | None, src_url: str | None) -> str:
+    """Return the SPDX id, or the source's own license name for `other`."""
+    spdx = license_fields(src_lic, src_url)["license"]
+    return src_lic if spdx == "other" and src_lic else spdx
 
 
 def ensure_catalog() -> None:

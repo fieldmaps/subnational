@@ -18,8 +18,8 @@ from app.config import (
 from app.publish.utils import portolan
 from app.utils import get_conn, global_path
 
-from ._02a_inputs import staged_columns
-from ._02b_codes import CODES_DIR
+from ._01a_inputs import SRC_LVL, staged_columns
+from ._01b_codes import CODES_DIR
 from .config import BUILD_DIR, MATCH_KEY, WLD_COLS
 
 logger = getLogger(__name__)
@@ -74,15 +74,15 @@ def _write_code(conn: duckdb.DuckDBPyConnection, work: Path) -> None:
         # level is the deepest real level a unit represents: a copied-down unit
         # keeps its source level, an ADM0 fill keeps 0.
         src = {
-            "polygons": f"(SELECT * EXCLUDE (adm_lvl), {_AREA} AS area_sqkm, "
-            f"least(coalesce(src_lvl, 0), {lvl}) AS level "
-            f"FROM '{work}/admin{lvl}.parquet')",
-            "points": f"(SELECT p.* EXCLUDE (adm_lvl), g.level "
+            "polygons": f"(SELECT * EXCLUDE (adm_lvl, {SRC_LVL}, geometry), "
+            f"{_AREA} AS area_sqkm, least(coalesce({SRC_LVL}, 0), {lvl}) AS level, "
+            f"geometry FROM '{work}/admin{lvl}.parquet')",
+            "points": f"(SELECT p.* EXCLUDE (adm_lvl, geometry), g.level, p.geometry "
             f"FROM '{work}/points.parquet' p LEFT JOIN '{poly}' g "
-            f"ON p.id = g.adm{lvl}_id WHERE p.adm_lvl = {lvl})",
+            f"ON p.pcode = g.adm{lvl}_pcode WHERE p.adm_lvl = {lvl})",
             # A code's lines never leave it, so both sides carry its iso3.
-            "lines": f"(SELECT * EXCLUDE (adm_lvl), '{code}' AS a_iso3, "
-            f"'{code}' AS b_iso3, adm_lvl AS level "
+            "lines": f"(SELECT * EXCLUDE (adm_lvl, geometry), '{code}' AS a_iso3, "
+            f"'{code}' AS b_iso3, adm_lvl AS level, geometry "
             f"FROM '{work}/lines.parquet' WHERE adm_lvl <= {lvl})",
         }[geom]
         cols = {r[0] for r in conn.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()}
@@ -123,29 +123,29 @@ def _move_codes(codes: list[Path]) -> None:
 
 
 def _check(conn: duckdb.DuckDBPyConnection, lvl: int) -> None:
-    """Raise unless ids are unique, points pair with polygons and columns are kept."""
+    """Raise unless pcodes are unique, points pair with polygons, columns are kept."""
     poly, pts = STAGE_DIR / _name(lvl, "polygons"), STAGE_DIR / _name(lvl, "points")
     have = {r[0] for r in conn.execute(f"DESCRIBE FROM '{poly}'").fetchall()}
     want = {
         c
         for c, _ in staged_columns()
-        if c != MATCH_KEY and not (c[:3] == "adm" and int(c[3]) > lvl)
+        if c not in (MATCH_KEY, SRC_LVL) and not (c[:3] == "adm" and int(c[3]) > lvl)
     } | {*WLD_COLS, "area_sqkm", "level"}
     if missing := want - have:
         msg = f"adm{lvl}_polygons is missing {sorted(missing)}"
         raise ValueError(msg)
-    n_poly, n_ids, n_pts, n_pt_ids, n_orphan = conn.execute(f"""--sql
+    n_poly, n_codes, n_pts, n_pt_codes, n_orphan = conn.execute(f"""--sql
         SELECT (SELECT count(*) FROM '{poly}'),
-               (SELECT count(DISTINCT adm{lvl}_id) FROM '{poly}'),
+               (SELECT count(DISTINCT adm{lvl}_pcode) FROM '{poly}'),
                (SELECT count(*) FROM '{pts}'),
-               (SELECT count(DISTINCT id) FROM '{pts}'),
+               (SELECT count(DISTINCT pcode) FROM '{pts}'),
                (SELECT count(*) FROM '{pts}' p
-                ANTI JOIN '{poly}' g ON p.id = g.adm{lvl}_id)
+                ANTI JOIN '{poly}' g ON p.pcode = g.adm{lvl}_pcode)
     """).fetchall()[0]
-    if not 0 < n_poly == n_ids == n_pts == n_pt_ids or n_orphan:
+    if not 0 < n_poly == n_codes == n_pts == n_pt_codes or n_orphan:
         msg = (
-            f"adm{lvl}: {n_poly} polygons, {n_ids} ids, {n_pts} points, "
-            f"{n_pt_ids} point ids, {n_orphan} points with no polygon"
+            f"adm{lvl}: {n_poly} polygons, {n_codes} pcodes, {n_pts} points, "
+            f"{n_pt_codes} point pcodes, {n_orphan} points with no polygon"
         )
         raise ValueError(msg)
     logger.info("adm%d: %d polygons and points", lvl, n_poly)
@@ -166,16 +166,12 @@ def _merge_issues(conn: duckdb.DuckDBPyConnection) -> None:
     """Merge each issues file and the validation summaries across codes, with a code."""
     rmtree(ISSUES_DIR, ignore_errors=True)
     ISSUES_DIR.mkdir(parents=True)
-    names = {
-        "code_issues.parquet" if p.name.endswith("_code_issues.parquet") else p.name
-        for p in CODES_DIR.glob("*/*_issues.parquet")
-    }
+    names = {p.name for p in CODES_DIR.glob("*/*_issues.parquet")}
     for name in sorted(names):
-        glob = "*_code_issues.parquet" if name == "code_issues.parquet" else name
         conn.execute(f"""--sql
             COPY (
                 SELECT {_CODE} AS build_iso3, * EXCLUDE (filename)
-                FROM read_parquet('{CODES_DIR}/*/{glob}', union_by_name = true,
+                FROM read_parquet('{CODES_DIR}/*/{name}', union_by_name = true,
                                   filename = true)
             ) TO '{ISSUES_DIR / name}' {PARQUET_OPTS}
         """)

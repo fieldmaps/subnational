@@ -9,11 +9,11 @@ from shutil import rmtree
 
 from topo_tools.api import edge_mosaic, package, package_lines, schema_fill
 
-from app._01_sources.utils import catalog_path, one_unit_bases
 from app.config import PARQUET_OPTS
+from app.sources import one_unit_bases, source_dir
 from app.utils import get_conn
 
-from ._02a_inputs import PARENT, stage, staged_columns
+from ._01a_inputs import PARENT, input_path, stage, staged_columns
 from .config import (
     ADM0_FILL,
     BUILD_DIR,
@@ -42,7 +42,7 @@ class _Unpaired(Handler):
         self.hit |= "runs without originals" in record.getMessage()
 
 
-def build_codes(sources: dict[str, tuple]) -> None:
+def build_codes(sources: dict[str, dict]) -> None:
     """Package every iso3 code into CODES_DIR/{code}/, largest inputs first."""
     rmtree(CODES_DIR, ignore_errors=True)
     CODES_DIR.mkdir(parents=True)
@@ -65,7 +65,7 @@ def build_codes(sources: dict[str, tuple]) -> None:
         for code, keys in rows
     }
     size = {
-        code: sum(catalog_path("extended", k).stat().st_size for k in inputs)
+        code: sum(input_path(k).stat().st_size for k in inputs)
         for code, inputs in codes.items()
     }
     pool = ProcessPoolExecutor(WORKERS)
@@ -82,7 +82,7 @@ def build_codes(sources: dict[str, tuple]) -> None:
         pool.shutdown(cancel_futures=True)
 
 
-def _code_job(code: str, inputs: dict[str, tuple]) -> float:
+def _code_job(code: str, inputs: dict[str, dict]) -> float:
     """Write CODES_DIR/{code}/admin{n}, points and lines from the code's parent rows."""
     t0 = time.perf_counter()
     work = CODES_DIR / code.lower()
@@ -116,8 +116,8 @@ def _mosaic(
 ) -> None:
     """Edge-mosaic the staged inputs to their parent rows, filling uncovered parts."""
     keys = [p.name.removesuffix("_staged.parquet") for p in staged]
-    bases = {catalog_path("original", k).parent for k in keys}
-    originals = sorted(f for b in bases for f in b.glob("*_original.parquet"))
+    bases = {k.split("_", maxsplit=1)[0] for k in keys}
+    originals = sorted(source_dir() / b / f"{b}_original.parquet" for b in bases)
     unpaired = _Unpaired()
     mosaic_log = getLogger("topo_tools.api.edge_mosaic")
     mosaic_log.addHandler(unpaired)
@@ -130,7 +130,7 @@ def _mosaic(
             original_paths=originals,
             match_column=MATCH_KEY,
             merge=True,
-            overlay_include=[MATCH_KEY, *WLD_COLS],
+            overlay_include=list(WLD_COLS),
             input_exclude=[MATCH_KEY],
             fill=ADM0_FILL,
             clean=False,
@@ -152,6 +152,8 @@ def _fill_rows(conn: object, parent: Path, rows: Path) -> None:
     cols = [
         f"{ADM0_FILL[c]}::{t} AS {c}"
         if c in ADM0_FILL
+        else f"1::{t} AS {c}"
+        if c == "version"
         else f"geom AS {c}"
         if c == "geometry"
         else f"NULL::{t} AS {c}"
@@ -184,13 +186,13 @@ def _package(code: str, work: Path, filled: Path) -> None:
     lines_input = work / "lines_input.parquet"
     with closing(get_conn(threads=THREADS)) as conn:
         parts = conn.execute(
-            f"SELECT count(DISTINCT adm0_id) FROM '{filled}'"
+            f"SELECT count(DISTINCT adm0_pcode) FROM '{filled}'"
         ).fetchall()[0][0]
         if parts <= 1:
             return
         # Edges between parts bound adm1 units of the code, not ADM0 ones.
         conn.execute(
-            f"COPY (SELECT * REPLACE (? AS adm0_id) FROM '{filled}') "
+            f"COPY (SELECT * REPLACE (? AS adm0_pcode) FROM '{filled}') "
             f"TO '{lines_input}' {PARQUET_OPTS}",
             [code],
         )

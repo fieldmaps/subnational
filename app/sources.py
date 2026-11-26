@@ -1,6 +1,6 @@
 """cod-app's picked source layers: locate or download them, conform and split them."""
 
-import json
+from functools import cache
 from logging import getLogger
 from pathlib import Path
 from shutil import rmtree
@@ -51,10 +51,25 @@ CLAMP = """CASE WHEN ST_XMin(geometry) < -180 OR ST_XMax(geometry) > 180
     ELSE geometry END"""
 
 
+@cache
 def cod_app_root() -> Path:
-    """Return the local cod-app catalog when it has source/ layers, else the mirror."""
-    has = any((COD_APP_CATALOG / "source").glob("*/*_original.parquet"))
-    return COD_APP_CATALOG if has else MIRROR_DIR
+    """Return the local cod-app catalog if it holds every pick, else the mirror."""
+    meta = COD_APP_CATALOG / METADATA
+    if not meta.exists():
+        return MIRROR_DIR
+    picked = duckdb.sql(f"SELECT lower(iso3) FROM '{meta}' WHERE picked").fetchall()
+    have = {
+        p.parent.name for p in (COD_APP_CATALOG / "source").glob("*/*_extended.parquet")
+    }
+    if missing := {r[0] for r in picked} - have:
+        logger.warning(
+            "%s lacks %d picked location(s), using %s",
+            COD_APP_CATALOG,
+            len(missing),
+            MIRROR_DIR,
+        )
+        return MIRROR_DIR
+    return COD_APP_CATALOG
 
 
 def source_dir() -> Path:
@@ -93,11 +108,10 @@ def pull_sources() -> None:
     rmtree(MIRROR_DIR, ignore_errors=True)
     download(f"{COD_APP_URL}/{METADATA}", MIRROR_DIR / METADATA)
     url = f"{COD_APP_URL}/source"
-    iso3s = sorted(
-        link["href"].split("/")[1]
-        for link in get_json(f"{url}/catalog.json")["links"]
-        if link["rel"] == "child"
-    )
+    picked = duckdb.sql(
+        f"SELECT DISTINCT lower(iso3) FROM '{MIRROR_DIR / METADATA}' WHERE picked"
+    ).fetchall()
+    iso3s = sorted(r[0] for r in picked)
     for iso3 in iso3s:
         for tier in TIERS:
             name = f"{iso3}_{tier}.parquet"
@@ -253,15 +267,6 @@ def _client() -> httpx2.Client:
         follow_redirects=True,
         timeout=httpx2.Timeout(HTTP_TIMEOUT, connect=HTTP_CONNECT_TIMEOUT),
     )
-
-
-@_retry
-def get_json(url: str) -> dict:
-    """GET url and return its JSON body."""
-    with _client() as client:
-        r = client.get(url)
-        r.raise_for_status()
-        return json.loads(r.content)
 
 
 @_retry

@@ -23,7 +23,7 @@ from app.utils import get_conn
 from .config import ADM0_FILL, BUILD_DIR, MATCH_KEY, WLD_COLS
 
 PARENT = BUILD_DIR / "parent.parquet"
-# PARTS keys' per-part extended layers.
+# Per-part extended layers of multi-part PARTS keys.
 SPLIT_DIR = BUILD_DIR / "inputs"
 # Each unit's source depth; the merge turns it into level, then drops it.
 SRC_LVL = "src_lvl"
@@ -46,18 +46,19 @@ def sources() -> dict[str, dict]:
 
 
 def split_parts(sources: dict[str, dict]) -> None:
-    """Write SPLIT_DIR/{part}_extended.parquet for each PARTS iso3 with a source."""
+    """Write SPLIT_DIR/{part}_extended.parquet for each multi-part PARTS iso3."""
     with closing(get_conn()) as conn:
         for iso3, parts in PARTS.items():
-            if meta := sources.get(parts[0].lower()):
+            if len(parts) > 1 and (meta := sources.get(parts[0].lower())):
                 split_extended(conn, iso3, meta[SRC_LVL], parts, SPLIT_DIR)
 
 
 def input_path(key: str) -> Path:
     """Return key's extended layer: its split part, else cod-app's own."""
-    if key.split("_", maxsplit=1)[0] in PARTS:
+    base = key.split("_", maxsplit=1)[0]
+    if len(PARTS.get(base, ())) > 1:
         return SPLIT_DIR / f"{key}_extended.parquet"
-    return source_path("extended", key)
+    return source_path("extended", base)
 
 
 def staged_columns() -> list[tuple[str, str]]:

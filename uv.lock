@@ -1911,7 +1911,7 @@ wheels = [
 
 [[package]]
 name = "portolan-cli"
-version = "0.10.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1932,7 +1932,6 @@ dependencies = [
     { name = "pillow" },
     { name = "pluggy" },
     { name = "pmtiles" },
-    { name = "portolan-core" },
     { name = "pyarrow" },
     { name = "pygments" },
     { name = "pyogrio" },
@@ -1948,23 +1947,9 @@ dependencies = [
     { name = "shapely" },
     { name = "stac-geoparquet" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/42/f0/20a248dcaba10ca455959008839eb4049a1bfa776d7e86da4e87cf4d302b/portolan_cli-0.10.0.tar.gz", hash = "sha256:ed23fb02d3402134b2ec68553ce8fed5c5cf41fcef1f6f0010dfeb1c678700db", size = 7025663, upload-time = "2026-12-04T09:39:05.958Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c3/ca/9c884ed67846ad3d4b2e8f47d1bc8a4b46963e3766f2e6c1485fa124e2a1/portolan_cli-0.9.0.tar.gz", hash = "sha256:934b74cb00aa9fe8f1c6f2719f095f416f61a3c94002dbf02d15d9d16d268742", size = 7267183, upload-time = "2026-11-03T11:22:18.137Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/b0/f8219ad5d748ec3f67c77571dcb0c33553f2864c7f224b0914e17d3e0642/portolan_cli-0.10.0-py3-none-any.whl", hash = "sha256:a8f055888f59004febc73f488851c2fa6c737e8ae151d63d6a1d22ea6ad6d4ba", size = 615998, upload-time = "2026-12-04T09:39:04.311Z" },
-]
-
-[[package]]
-name = "portolan-core"
-version = "0.10.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "obstore" },
-    { name = "pyyaml" },
-    { name = "rashid-core" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ae/7d/f0774198bfa929f47adfc7f81b8471be6f05a2c3c67113aab0fcd2cdf598/portolan_core-0.10.0.tar.gz", hash = "sha256:3dc80f73c2622b76a12e423e2a6267194e97263ef2105e43c4ff79bb2d5599c6", size = 74142, upload-time = "2026-12-04T09:38:55.529Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/2e/d2698766fa8140ed370f5397088aa868cc148498da1ba47e3904684556c6/portolan_core-0.10.0-py3-none-any.whl", hash = "sha256:57953ad6ec602db1ccf41819f381aa8aaea5e6fb8ecc466b7e520a1722a0a94c", size = 84807, upload-time = "2026-12-04T09:38:54.476Z" },
+    { url = "https://files.pythonhosted.org/packages/62/ed/bb4a73c2213fdd9fa840070320f83aafbcebd8732fb1f4d2e940fdbc0509/portolan_cli-0.9.0-py3-none-any.whl", hash = "sha256:f84404b6b0fac819e654a0a3398c51f2dc946a0cad424690478af3beca73aa24", size = 934024, upload-time = "2026-11-03T11:22:16.077Z" },
 ]
 
 [[package]]
@@ -2737,43 +2722,23 @@ wheels = [
 
 [[package]]
 name = "rashid"
-version = "0.5.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "rashid-core", extra = ["data"] },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/d3/46/1b50f2d0f8a931bce908ef1d1336ed66877f359eb3cab96f1cbd598576f6/rashid-0.5.2.tar.gz", hash = "sha256:d831683abd5110a0761e6d4f80ee2baf00157bf7f2e2d1849b6d0849f4dce3a8", size = 4930, upload-time = "2026-12-03T09:33:27.404Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/11/259ce1c86d28def69d9aaff6610e983102408d90f00970542169756fb19d/rashid-0.5.2-py3-none-any.whl", hash = "sha256:1ea7dbd8da017f5a92786fdb3c32fc46e0e0c2d2829b900e06567f3c14c1c5df", size = 5454, upload-time = "2026-12-03T09:33:26.36Z" },
-]
-
-[[package]]
-name = "rashid-core"
-version = "0.5.2"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "jsonschema" },
     { name = "jsonschema-rs" },
     { name = "jsonschema-specifications" },
-    { name = "obstore" },
-    { name = "orjson" },
-    { name = "referencing" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/00/ad/4eeab95e7cfecde758a79758cbbaf4deba13e9b35aeb91ea8d615307d7e9/rashid_core-0.5.2.tar.gz", hash = "sha256:338e81a5adae2c3195d51ac680d57844f96afe92fba6549e80111b188ffdf516", size = 968186, upload-time = "2026-12-03T09:33:19.601Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/49/5b/c75fd79cdaf0931caf8c6117c4cf86e6a9daabc6bf8a96f3c10216d2c990/rashid_core-0.5.2-py3-none-any.whl", hash = "sha256:7b44ba3d151aaa1b93b86c6763763ba0f5b6bdc01ca0e1c183e024e3d0f8d708", size = 311180, upload-time = "2026-12-03T09:33:18.023Z" },
-]
-
-[package.optional-dependencies]
-data = [
-    { name = "numpy" },
     { name = "pyarrow" },
     { name = "pyproj" },
     { name = "rasterio" },
+    { name = "referencing" },
     { name = "rio-cogeo" },
     { name = "shapely" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3f/45/237afb450a73cc56df1fec1494251819e8821d9581cd8881cc21ddfa2a79/rashid-0.3.0.tar.gz", hash = "sha256:3517dd0ef757ce794e85cd32c73f6b40be4b5083ec50263ba9179ee843f6aa19", size = 584403, upload-time = "2026-10-12T15:45:40.89Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e0/89/1f79e0f8a3f2b5ff59cbeebacd4ec5aaa3e3297e6d7da5fb725321656ea8/rashid-0.3.0-py3-none-any.whl", hash = "sha256:1bc108a12b84bf79b4ac71716c6369992a4a6f53fa8b2ac1609b88a049223bbd", size = 193779, upload-time = "2026-10-12T15:45:39.574Z" },
 ]
 
 [[package]]
@@ -3123,7 +3088,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.43.117" },
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "httpx2", specifier = ">=2.18.0" },
-    { name = "portolan-cli", specifier = ">=0.10.0" },
+    { name = "portolan-cli", specifier = ">=0.9.0,<0.10" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "tenacity", specifier = ">=9.2.1" },

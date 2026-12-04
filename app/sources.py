@@ -61,7 +61,9 @@ def cod_app_root() -> Path:
         return MIRROR_DIR
     picked = duckdb.sql(f"SELECT lower(iso3) FROM '{meta}' WHERE picked").fetchall()
     have = {
-        p.parent.name for p in (COD_APP_CATALOG / "source").glob("*/*_extended.parquet")
+        p.parent.name
+        for p in (COD_APP_CATALOG / "source").glob("*/*_extended.parquet")
+        if p.with_name(f"{p.parent.name}_original.parquet").exists()
     }
     if missing := {r[0] for r in picked} - have:
         logger.warning(

@@ -13,7 +13,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "tenacity>=9.2.1",
     "topo-tools>=0.26.4",
-    "tylertoo>=0.9.2",
+    "tylertoo>=0.8.0,<0.9",
 ]
 
 [dependency-groups]

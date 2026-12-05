@@ -26,17 +26,23 @@ TMP_DIR = PKG_DIR.parent / "tmp"
 
 CATALOG_DIR = PKG_DIR.parent / "catalog"
 
-# iso3s whose published layer cod-ab must not replace (deeper, matches Mapbox).
-KEEP = {"mda", "pol", "svk"}
-# iso3s published as one extended layer per ADM0 clip part.
+# cod-app catalog holding source/{iso3}/; COD_APP_URL when it has no source/ layers.
+COD_APP_CATALOG = Path(
+    os.getenv(
+        "COD_APP_CATALOG", PKG_DIR.parents[2] / "OCHA-DAP" / "cod-app" / "catalog"
+    )
+)
+COD_APP_URL = "https://data.source.coop/hdx/cod-site"
+# iso3s split into one input layer per ADM0 clip part.
 PARTS = {
     "geo": ("GEO_1", "GEO_2", "GEO_3"),
     "jam": ("JAM_1",),
     "srb": ("SRB_1", "SRB_2", "SRB_3"),
     "zaf": ("ZAF_1",),
 }
-TIERS = ("extended", "original")
 MAX_LVL = 4
 
 GEOMS = ("polygons", "lines", "points")
 HTTP_TIMEOUT = 60
+HTTP_CONNECT_TIMEOUT = 30
+DOWNLOAD_CHUNK_SIZE = 4 * 1024 * 1024

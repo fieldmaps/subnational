@@ -8,14 +8,13 @@ WORKERS = 2
 THREADS = 2
 
 NAME_FIELD = "adm{n}_name"
-CODE_FIELD = "adm{n}_id"
+CODE_FIELD = "adm{n}_pcode"
 # Input/overlay match column; upper-cased key so multi-extent keys (GEO_1) match.
 MATCH_KEY = "match_key"
 # World-view iso3 column of parent.parquet; one build job and collection per code.
 ISO3 = "iso3"
 # Input column <- parent.parquet column on ADM0 parts that no input covers.
 ADM0_FILL = {
-    "adm0_id": "adm0_id",
     "adm0_pcode": "adm0_src",
     "adm0_name": "adm0_name",
     "adm0_name1": "adm0_name1",

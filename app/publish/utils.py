@@ -1,8 +1,9 @@
-"""Shared portolan helpers for the sources and export stages."""
+"""Shared portolan helpers for the build and export stages."""
 
 import json
 import os
 import subprocess
+from contextlib import closing
 from logging import getLogger
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +12,7 @@ import duckdb
 import tylertoo
 
 import app.config
-from app.config import CATALOG_DIR
+from app.config import CATALOG_DIR, PARQUET_OPTS
 
 from . import fieldmaps_publish
 from .config import (
@@ -21,14 +22,13 @@ from .config import (
     CATALOG_URL,
     CONTACT,
     HOST,
-    LICENSE_URLS,
     PMTILES_MAX_ZOOM,
-    SPDX,
 )
 
 logger = getLogger(__name__)
 
-SOURCE_DIR = CATALOG_DIR / "source"
+# tylertoo reads at most 64 MiB per row, geometry and attributes decoded.
+_MAX_ROW_BYTES = 32 << 20
 
 _CONFIG_YAML = f"""conversion:
   vector:
@@ -50,13 +50,7 @@ def tile_collection(folder: Path, *, force: bool = False) -> None:
     """Tile each <stem>.parquet in folder as <stem>.pmtiles when missing or older."""
     for parquet in sorted(folder.glob("*.parquet")):
         pmtiles = parquet.with_suffix(".pmtiles")
-        rows = duckdb.execute(
-            "SELECT num_rows FROM parquet_file_metadata(?)", [str(parquet)]
-        ).fetchall()[0][0]
-        # tylertoo can't tile an empty layer, such as a one-unit code's lines.
-        if not rows:
-            pmtiles.unlink(missing_ok=True)
-        elif (
+        if (
             force
             or not pmtiles.exists()
             or pmtiles.stat().st_mtime < parquet.stat().st_mtime
@@ -69,7 +63,7 @@ def _tile(parquet: Path, pmtiles: Path) -> None:
     with TemporaryDirectory() as tmp:
         overview = Path(tmp) / "overview.parquet"
         tylertoo.overview(
-            str(parquet),
+            str(_tiling_input(parquet, Path(tmp))),
             str(overview),
             max_zoom=PMTILES_MAX_ZOOM,
             density_drop=False,
@@ -84,6 +78,27 @@ def _tile(parquet: Path, pmtiles: Path) -> None:
             layer_name=parquet.stem,
             tile_size_limit=None,
         )
+
+
+def _tiling_input(parquet: Path, tmp: Path) -> Path:
+    """Return parquet, or a copy in tmp with each oversized row split into parts."""
+    big = f"octet_length(ST_AsWKB(geometry)) > {_MAX_ROW_BYTES}"
+    with closing(duckdb.connect()) as conn:
+        conn.execute("LOAD spatial")
+        n = conn.execute(f"SELECT count(*) FROM '{parquet}' WHERE {big}").fetchall()
+        if not n[0][0]:
+            return parquet
+        split = tmp / "split.parquet"
+        conn.execute(f"""--sql
+            COPY (
+                SELECT * FROM '{parquet}' WHERE NOT ({big})
+                UNION ALL BY NAME
+                SELECT * EXCLUDE (geometry), unnest(ST_Dump(geometry)).geom AS geometry
+                FROM '{parquet}' WHERE {big}
+            ) TO '{split}' {PARQUET_OPTS}
+        """)
+    logger.info("%s: %d row(s) split into parts for tiling", parquet, n[0][0])
+    return split
 
 
 def sync_catalog() -> None:
@@ -147,16 +162,11 @@ def finalize(*, changed: bool) -> None:
         fieldmaps_publish.push(CATALOG_DIR)
 
 
-def license_fields(src_lic: str | None, src_url: str | None) -> dict:
-    """Map a source license string to SPDX, or `other` linking to its terms."""
-    spdx = SPDX.get(src_lic or "")
-    if spdx:
-        return {
-            "license": spdx,
-            "license_url": f"https://spdx.org/licenses/{spdx}.html",
-        }
-    url = LICENSE_URLS.get(src_lic or "") or src_url or CATALOG_URL
-    return {"license": "other", "license_url": url}
+def license_fields(licence: str | None, licence_url: str | None) -> dict:
+    """Return the SPDX id when licence_url is its SPDX page, else `other`."""
+    if licence and licence_url == f"https://spdx.org/licenses/{licence}.html":
+        return {"license": licence, "license_url": licence_url}
+    return {"license": "other", "license_url": licence_url or CATALOG_URL}
 
 
 def ensure_catalog() -> None:

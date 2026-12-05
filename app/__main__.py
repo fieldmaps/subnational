@@ -4,12 +4,11 @@ from argparse import ArgumentParser
 from os import environ, getenv
 
 import app.config as _config
-from app import _01_sources, _02_build, _03_export
+from app import _01_build, _02_export
 
 _STEPS = {
-    "sources": _01_sources.main,
-    "build": _02_build.main,
-    "export": _03_export.main,
+    "build": _01_build.main,
+    "export": _02_export.main,
 }
 
 
@@ -39,7 +38,7 @@ def _parse() -> str | None:
         "--push",
         action="store_true",
         default=_config.PUSH,
-        help="Push catalog changes to source.coop after the sources and export steps.",
+        help="Push catalog changes to source.coop after the export step.",
     )
     parser.add_argument(
         "--force-pmtiles",

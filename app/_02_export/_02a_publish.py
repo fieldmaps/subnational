@@ -4,13 +4,10 @@ from collections import Counter
 from itertools import product
 
 import app.config
-from app._01_sources._01b_publish import _license_name
-from app._01_sources.schema import SOURCES_SQL
-from app._01_sources.utils import one_unit_bases
-from app._02_build.config import ISO3
+from app._01_build.config import ISO3
 from app.adm0 import ADM0_HUMANITARIAN, adm0_path
-from app.config import CATALOG_DIR, GEOMS, MAX_LVL
-from app.publish.config import HOST, INTERNATIONAL_URL, SRC_NOTICES
+from app.config import CATALOG_DIR, COD_APP_URL, GEOMS, MAX_LVL
+from app.publish.config import HOST, INTERNATIONAL_URL
 from app.publish.utils import (
     ensure_catalog,
     finalize,
@@ -20,11 +17,12 @@ from app.publish.utils import (
     tile_collection,
     write_metadata,
 )
+from app.sources import metadata_sql, one_unit_bases
 from app.utils import get_conn, global_path
 
-from .config import GLOBAL_LICENSE
+from .config import GLOBAL_LICENSE, GLOBAL_LICENSE_URL
 
-# FieldMaps produces the edge-matched layers from the source/ layers.
+# FieldMaps produces the edge-matched layers from cod-app's source layers.
 _PRODUCER = {**HOST, "roles": ["producer", *HOST["roles"]]}
 _VIEW = (
     "Humanitarian world view, which groups disputed and autonomous areas with a "
@@ -38,8 +36,9 @@ _ADM0 = (
 _DESCRIPTIONS = {
     "polygons": "Admin level {n} areas, dissolved from the finest source level, "
     "with every admin column for levels 0 to {n} and source metadata.",
-    "points": "One label point per admin level {n} area, with its id, names and "
-    f"pcode. {_ADM0}",
+    "points": "One label point per admin unit of levels 1 to {n}, at the unit's "
+    "own level, with its names and pcode. An area no source covers has one "
+    f"point at level 0. {_ADM0}",
     "lines": "Boundary lines for admin levels 1 to {n}, each side labelled with "
     f"the units at the line's level. {_ADM0}",
 }
@@ -60,7 +59,7 @@ def main() -> None:
         CATALOG_DIR / "global",
         title="Global edge-matched layers",
         description=_VIEW,
-        **license_fields(GLOBAL_LICENSE, None),
+        **license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL),
         providers=[_PRODUCER],
         processing_notes=notes,
     )
@@ -73,7 +72,7 @@ def main() -> None:
             CATALOG_DIR / folder,
             title=f"ADM{lvl} {geom} (humanitarian view, ODbL)",
             description=f"{_DESCRIPTIONS[geom].format(n=lvl)} {_VIEW}",
-            **license_fields(GLOBAL_LICENSE, None),
+            **license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL),
             providers=[_PRODUCER],
             processing_notes=notes,
         )
@@ -89,7 +88,7 @@ def _publish_codes(when: list[str], notes: str) -> None:
         title="Edge-matched layers by ISO3",
         description=f"The global layers cut by world-view iso3, one collection each. "
         f"{_VIEW}",
-        **license_fields(GLOBAL_LICENSE, None),
+        **license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL),
     )
     conn = get_conn()
     names = dict(
@@ -98,24 +97,30 @@ def _publish_codes(when: list[str], notes: str) -> None:
             f"FROM read_parquet('{adm0_path(ADM0_HUMANITARIAN)}') GROUP BY 1"
         ).fetchall()
     )
+    notices = dict(
+        conn.execute(
+            f"SELECT DISTINCT source, notice FROM ({metadata_sql()}) "
+            "WHERE notice IS NOT NULL"
+        ).fetchall()
+    )
     stale = stale_collections()
     for folder in sorted(
         p.parent for p in (CATALOG_DIR / "iso3").glob("*/adm1_polygons.parquet")
     ):
         code = folder.name
         srcs = conn.execute(
-            f"SELECT DISTINCT src_grp, src_name, src_lic, src_url "
-            f"FROM '{folder}/adm1_polygons.parquet' WHERE src_name IS NOT NULL "
+            f"SELECT DISTINCT source, producer, licence, url "
+            f"FROM '{folder}/adm1_polygons.parquet' WHERE source IS NOT NULL "
             "ORDER BY ALL"
         ).fetchall()
         changed = write_metadata(
             folder,
             title=f"{names[code]} ({code.upper()}) edge-matched layers",
-            description=_code_description(srcs),
-            **license_fields(GLOBAL_LICENSE, None),
+            description=_code_description(srcs, notices),
+            **license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL),
             providers=[_PRODUCER],
             processing_notes=notes,
-            keywords=[code.upper(), *dict.fromkeys(g for g, *_ in srcs)],
+            keywords=[code.upper()],
         )
         if (
             app.config.FORCE_PMTILES
@@ -128,35 +133,35 @@ def _publish_codes(when: list[str], notes: str) -> None:
     conn.close()
 
 
-def _code_description(srcs: list[tuple]) -> str:
+def _code_description(srcs: list[tuple], notices: dict[str, str]) -> str:
     """Describe one iso3 collection's layers, sources and required notices."""
     used = "; ".join(
-        f"{name} ({_license_name(lic, url)}, {url})" for _, name, lic, url in srcs
+        f"{name} ({', '.join(filter(None, (lic, url)))})" for _, name, lic, url in srcs
     )
     text = (
-        f"Admin levels 1 to {MAX_LVL}, each with polygons, points and lines. "
+        f"Polygons for each admin level 1 to {MAX_LVL}. Points and lines hold "
+        "every level, each unit and boundary once at its own level. "
         + (f"Sources: {used}. " if srcs else "")
         + "Parts no source covers repeat their admin 0 area at every level. "
     )
-    grps = {g.lower() for g, *_ in srcs if g}
-    notices = "".join(f" {SRC_NOTICES[g]}" for g in sorted(grps & set(SRC_NOTICES)))
-    return f"{text}{_ADM0} {_VIEW}{notices}"
+    used_notices = sorted({notices[src] for src, *_ in srcs if src in notices})
+    return f"{text}{_ADM0} {_VIEW}" + "".join(f" {n}" for n in used_notices)
 
 
 def _source_notes() -> str:
     """Summarize source and SPDX license counts across the build's source inputs."""
     conn = get_conn()
     rows = conn.execute(
-        f"SELECT src, src_lic, src_url FROM ({SOURCES_SQL}) "
-        "WHERE tier = 'extended' AND NOT list_contains(?, base)",
+        f"SELECT source, licence, licence_url FROM ({metadata_sql()}) "
+        "WHERE NOT list_contains(?, key)",
         [sorted(one_unit_bases(conn))],
     ).fetchall()
     conn.close()
     srcs = Counter(src for src, _, _ in rows)
-    lics = Counter(license_fields(lic, url)["license"] for _, lic, url in rows)
+    lics = Counter(license_fields(lic, lurl)["license"] for _, lic, lurl in rows)
     src_text = ", ".join(f"{n} from {s}" for s, n in srcs.most_common())
     lic_text = "; ".join(f"{lic} ({n})" for lic, n in lics.most_common())
     return (
-        f"Built from the source/ extended layers ({src_text}), edge-matched with "
-        f"topo-tools. Source licenses: {lic_text}."
+        f"Built from the source layers of {COD_APP_URL}/source ({src_text}), "
+        f"edge-matched with topo-tools. Source licenses: {lic_text}."
     )

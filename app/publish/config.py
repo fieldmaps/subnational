@@ -26,7 +26,8 @@ CATALOG_DESCRIPTION = (
 
 Every file downloads from `{DATA_URL}/{{path}}`.
 Each `iso3/{{iso3}}/` folder holds one country's layers. Each
-`global/adm{{n}}-{{geom}}/` folder holds one level for the whole world. GeoParquet
+`global/adm{{n}}-{{geom}}/` folder holds the whole world at level n: polygons of that
+level, and points and lines of every level up to n. GeoParquet
 and PMTiles files answer HTTP range requests. Most tools read them in place
 without a full download.
 
@@ -35,7 +36,7 @@ curl -O {DATA_URL}/iso3/ken/adm2_polygons.parquet
 ```
 
 DuckDB fetches only the columns and row groups a query needs. This query returns
-the 290 admin 2 units of Kenya:
+the admin 2 units of Kenya:
 
 ```sql
 INSTALL spatial;

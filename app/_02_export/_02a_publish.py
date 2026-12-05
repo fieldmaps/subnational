@@ -37,7 +37,8 @@ _DESCRIPTIONS = {
     "polygons": "Admin level {n} areas, dissolved from the finest source level, "
     "with every admin column for levels 0 to {n} and source metadata.",
     "points": "One label point per admin unit of levels 1 to {n}, at the unit's "
-    f"own level, with its names and pcode. {_ADM0}",
+    "own level, with its names and pcode. An area no source covers has one "
+    f"point at level 0. {_ADM0}",
     "lines": "Boundary lines for admin levels 1 to {n}, each side labelled with "
     f"the units at the line's level. {_ADM0}",
 }

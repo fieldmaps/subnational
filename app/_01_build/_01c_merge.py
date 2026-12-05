@@ -82,8 +82,8 @@ def _write_code(conn: duckdb.DuckDBPyConnection, work: Path) -> None:
         f"FROM '{work}/adm{lvl}_polygons.parquet'"
         for lvl in _LEVELS
     )
-    # A point stays only at its unit's own level, an ADM0 fill once at level 1;
-    # an unmatched point stays for _check to report.
+    # A point stays only at its unit's own level, an ADM0 fill once (package level
+    # 1, shipped level 0); an unmatched point keeps a null level for _check.
     layers["adm_points"] = (
         "(SELECT p.* EXCLUDE (adm_lvl, geometry), g.level, p.geometry "
         f"FROM '{work}/points.parquet' p LEFT JOIN ({units}) g "
@@ -119,7 +119,7 @@ def _global_src(lvl: int, geom: str) -> str:
         )
     return (
         f"(SELECT * FROM read_parquet('{CODES_DIR}/*/adm_{geom}.parquet', "
-        f"union_by_name = true) WHERE level <= {lvl})"
+        f"union_by_name = true) WHERE level IS NULL OR level <= {lvl})"
     )
 
 

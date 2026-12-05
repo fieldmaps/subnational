@@ -24,10 +24,11 @@ CATALOG_DESCRIPTION = (
 
 ## Access
 
-Each file downloads from `{DATA_URL}/{{path}}`.
-`iso3/{{iso3}}/` holds one country's layers and `global/adm{{n}}-{{geom}}/` holds
-one level worldwide. GeoParquet and PMTiles support HTTP range requests, so tools
-can read them in place.
+Every file downloads from `{DATA_URL}/{{path}}`.
+Each `iso3/{{iso3}}/` folder holds one country's layers. Each
+`global/adm{{n}}-{{geom}}/` folder holds one level for the whole world. GeoParquet
+and PMTiles files answer HTTP range requests. Most tools read them in place
+without a full download.
 
 ```sh
 curl -O {DATA_URL}/iso3/ken/adm2_polygons.parquet
@@ -44,7 +45,8 @@ FROM '{DATA_URL}/global/adm2-polygons/adm2_polygons.parquet'
 WHERE adm0_pcode = 'KEN';
 ```
 
-The Source Cooperative S3 endpoint lists files, so one query can read every country:
+To read every country in one query, list the files through the Source Cooperative
+S3 endpoint:
 
 ```sql
 CREATE SECRET sc (
@@ -56,5 +58,6 @@ SELECT * FROM read_parquet(
 );
 ```
 
-The `.pmtiles` file beside each GeoParquet streams map tiles the same way."""
+Map viewers read the `.pmtiles` file beside each GeoParquet over range requests
+too."""
 )

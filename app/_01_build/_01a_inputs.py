@@ -78,7 +78,7 @@ def write_parent(keys: list[str]) -> None:
     Fill columns come from the part's own row: unmatched keys are single parts.
     """
     wld = ", ".join(f"w.{c}" for c in WLD_COLS)
-    part = [c for c in ADM0_FILL.values() if c not in WLD_COLS]
+    part = [c for c in ADM0_FILL.values() if c not in (*WLD_COLS, "version")]
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
     with closing(get_conn()) as conn:
         conn.execute(
@@ -101,7 +101,8 @@ def write_parent(keys: list[str]) -> None:
                     FROM keyed
                     GROUP BY {MATCH_KEY}
                 )
-                SELECT k.{MATCH_KEY}, {wld}, {", ".join(f"k.{c}" for c in part)}, k.geom
+                SELECT k.{MATCH_KEY}, {wld}, {", ".join(f"k.{c}" for c in part)},
+                       1::INTEGER AS version, k.geom
                 FROM merged k
                 LEFT JOIN wld w ON k.iso3 = w.iso3
                 ORDER BY k.{MATCH_KEY}

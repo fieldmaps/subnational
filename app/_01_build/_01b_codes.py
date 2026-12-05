@@ -152,8 +152,6 @@ def _fill_rows(conn: object, parent: Path, rows: Path) -> None:
     cols = [
         f"{ADM0_FILL[c]}::{t} AS {c}"
         if c in ADM0_FILL
-        else f"1::{t} AS {c}"
-        if c == "version"
         else f"geom AS {c}"
         if c == "geometry"
         else f"NULL::{t} AS {c}"

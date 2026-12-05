@@ -8,12 +8,12 @@ resolution-markers = [
     "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version >= '3.14' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
-    "python_full_version >= '3.14' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten'",
-    "python_full_version >= '3.14' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.14' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
     "python_full_version < '3.14' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten'",
     "python_full_version < '3.14' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.14' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.14' and platform_python_implementation == 'PyPy' and sys_platform == 'win32'",
     "python_full_version < '3.14' and platform_python_implementation == 'PyPy' and sys_platform == 'emscripten'",
     "python_full_version < '3.14' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
@@ -3127,7 +3127,7 @@ requires-dist = [
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "tenacity", specifier = ">=9.2.1" },
-    { name = "topo-tools", specifier = ">=0.26.4" },
+    { name = "topo-tools", specifier = ">=0.27.0" },
     { name = "tylertoo", specifier = ">=0.9.2" },
 ]
 
@@ -3145,16 +3145,16 @@ wheels = [
 
 [[package]]
 name = "topo-tools"
-version = "0.26.4"
+version = "0.27.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "duckdb" },
     { name = "psutil" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3e/c1/96617c4f93409f8063338f974a8320fdc550091956d3ac41206e7a0fb48c/topo_tools-0.26.4.tar.gz", hash = "sha256:4bb79bfce688769d49d4bd31567eb75b188917e9bc56750aad5a2cc6731f3005", size = 8986547, upload-time = "2026-11-30T21:38:06.294Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/a3/ea76493149cb8291d0b5897700d89921553cf4819220668f5066a6be8211/topo_tools-0.27.0.tar.gz", hash = "sha256:f55bc979b5c2f63e311a9e7fa035b2eef62212f34cd1a2d413ddfc2a953d5696", size = 8994742, upload-time = "2026-12-05T22:41:15.82Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/ce/db7a7c29c64642ea7baa6f05bb9cfbb5476ac14415b4d1b0df3612c5d90c/topo_tools-0.26.4-py3-none-any.whl", hash = "sha256:c701c98b7acdac769ad1fe736f0c030739d89d67aa112a14a59bf68a716c1c0a", size = 262960, upload-time = "2026-11-30T21:38:04.346Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/60/da92f789d5e5c2bb7872f90559691c85a906eb32dd18df274707930dd2a3/topo_tools-0.27.0-py3-none-any.whl", hash = "sha256:6e0f00b8c78ab4601734e20575c86a40f179a94eb60e38a67bce923e3076fb9f", size = 265951, upload-time = "2026-12-05T22:41:14.543Z" },
 ]
 
 [[package]]

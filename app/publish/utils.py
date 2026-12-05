@@ -169,20 +169,19 @@ def license_fields(licence: str | None, licence_url: str | None) -> dict:
     return {"license": "other", "license_url": licence_url or CATALOG_URL}
 
 
-def ensure_catalog() -> None:
+def ensure_catalog(licence: dict[str, str]) -> None:
     """Initialize catalog/ once, then rewrite its root config and metadata."""
     if not (CATALOG_DIR / "catalog.json").exists():
         CATALOG_DIR.mkdir(parents=True, exist_ok=True)
         portolan(
             "init", "--auto", "--id", CATALOG_ID, "--title", CATALOG_TITLE,
-            "--license", "other", "--license-url", CATALOG_URL,
+            "--license", licence["license"], "--license-url", licence["license_url"],
         )  # fmt: skip
     (CATALOG_DIR / ".portolan" / "config.yaml").write_text(_CONFIG_YAML)
     write_metadata(
         CATALOG_DIR,
         title=CATALOG_TITLE,
         description=CATALOG_DESCRIPTION,
-        license="other",
-        license_url=CATALOG_URL,
+        **licence,
         providers=[HOST],
     )

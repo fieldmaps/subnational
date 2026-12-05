@@ -46,7 +46,7 @@ _DESCRIPTIONS = {
 
 def main() -> None:
     """Write metadata.yaml per iso3 and global collection, add, check, push."""
-    ensure_catalog()
+    ensure_catalog(license_fields(GLOBAL_LICENSE, GLOBAL_LICENSE_URL))
     adm1 = global_path(1, "polygons")
     if not adm1.exists():
         msg = f"{adm1} is missing: run the build step first"

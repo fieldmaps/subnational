@@ -19,6 +19,7 @@ ADM0_FILL = {
     "adm0_name": "adm0_name",
     "adm0_name1": "adm0_name1",
     "adm0_name2": "adm0_name2",
+    "version": "version",
 }
 # World-view columns of parent.parquet that edge_mosaic copies onto every polygon.
 WLD_COLS = (

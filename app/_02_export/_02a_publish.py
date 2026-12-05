@@ -36,8 +36,8 @@ _ADM0 = (
 _DESCRIPTIONS = {
     "polygons": "Admin level {n} areas, dissolved from the finest source level, "
     "with every admin column for levels 0 to {n} and source metadata.",
-    "points": "One label point per admin level {n} area, with its names and "
-    f"pcode. {_ADM0}",
+    "points": "One label point per admin unit of levels 1 to {n}, at the unit's "
+    f"own level, with its names and pcode. {_ADM0}",
     "lines": "Boundary lines for admin levels 1 to {n}, each side labelled with "
     f"the units at the line's level. {_ADM0}",
 }
@@ -138,7 +138,8 @@ def _code_description(srcs: list[tuple], notices: dict[str, str]) -> str:
         f"{name} ({', '.join(filter(None, (lic, url)))})" for _, name, lic, url in srcs
     )
     text = (
-        f"Admin levels 1 to {MAX_LVL}, each with polygons, points and lines. "
+        f"Polygons for each admin level 1 to {MAX_LVL}. Points and lines hold "
+        "every level, each unit and boundary once at its own level. "
         + (f"Sources: {used}. " if srcs else "")
         + "Parts no source covers repeat their admin 0 area at every level. "
     )

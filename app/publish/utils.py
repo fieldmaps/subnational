@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+from contextlib import closing
 from logging import getLogger
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +12,7 @@ import duckdb
 import tylertoo
 
 import app.config
-from app.config import CATALOG_DIR
+from app.config import CATALOG_DIR, PARQUET_OPTS
 
 from . import fieldmaps_publish
 from .config import (
@@ -25,6 +26,9 @@ from .config import (
 )
 
 logger = getLogger(__name__)
+
+# tylertoo reads at most 64 MiB per row, geometry and attributes decoded.
+_MAX_ROW_BYTES = 32 << 20
 
 _CONFIG_YAML = f"""conversion:
   vector:
@@ -46,13 +50,7 @@ def tile_collection(folder: Path, *, force: bool = False) -> None:
     """Tile each <stem>.parquet in folder as <stem>.pmtiles when missing or older."""
     for parquet in sorted(folder.glob("*.parquet")):
         pmtiles = parquet.with_suffix(".pmtiles")
-        rows = duckdb.execute(
-            "SELECT num_rows FROM parquet_file_metadata(?)", [str(parquet)]
-        ).fetchall()[0][0]
-        # tylertoo can't tile an empty layer, such as a one-unit code's lines.
-        if not rows:
-            pmtiles.unlink(missing_ok=True)
-        elif (
+        if (
             force
             or not pmtiles.exists()
             or pmtiles.stat().st_mtime < parquet.stat().st_mtime
@@ -65,7 +63,7 @@ def _tile(parquet: Path, pmtiles: Path) -> None:
     with TemporaryDirectory() as tmp:
         overview = Path(tmp) / "overview.parquet"
         tylertoo.overview(
-            str(parquet),
+            str(_tiling_input(parquet, Path(tmp))),
             str(overview),
             max_zoom=PMTILES_MAX_ZOOM,
             density_drop=False,
@@ -80,6 +78,27 @@ def _tile(parquet: Path, pmtiles: Path) -> None:
             layer_name=parquet.stem,
             tile_size_limit=None,
         )
+
+
+def _tiling_input(parquet: Path, tmp: Path) -> Path:
+    """Return parquet, or a copy in tmp with each oversized row split into parts."""
+    big = f"octet_length(ST_AsWKB(geometry)) > {_MAX_ROW_BYTES}"
+    with closing(duckdb.connect()) as conn:
+        conn.execute("LOAD spatial")
+        n = conn.execute(f"SELECT count(*) FROM '{parquet}' WHERE {big}").fetchall()
+        if not n[0][0]:
+            return parquet
+        split = tmp / "split.parquet"
+        conn.execute(f"""--sql
+            COPY (
+                SELECT * FROM '{parquet}' WHERE NOT ({big})
+                UNION ALL BY NAME
+                SELECT * EXCLUDE (geometry), unnest(ST_Dump(geometry)).geom AS geometry
+                FROM '{parquet}' WHERE {big}
+            ) TO '{split}' {PARQUET_OPTS}
+        """)
+    logger.info("%s: %d row(s) split into parts for tiling", parquet, n[0][0])
+    return split
 
 
 def sync_catalog() -> None:

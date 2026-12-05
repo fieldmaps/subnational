@@ -5,7 +5,7 @@ Pipeline that edge-matches OCHA cod-app's picked admin boundaries to the FieldMa
 ## Pipeline Stages
 
 ```text
-app/_01_build/   → pull catalog/ (PORTOLAN_REMOTE) and cod-app's picks; per world-view iso3 in parallel, edge-mosaic its picks to its ADM0 parent rows with their originals and package them; then write catalog/iso3/{iso3}/adm{n}_{geom}.parquet and their union catalog/global/adm{n}-{geom}/adm{n}_{geom}.parquet (geom = polygons, points, lines; mirrors the international catalog's adm0-{geom} collections)
+app/_01_build/   → pull catalog/ (PORTOLAN_REMOTE) and cod-app's picks; per world-view iso3 in parallel, edge-mosaic its picks to its ADM0 parent rows with their originals and package them; then write catalog/iso3/{iso3}/adm{n}_polygons.parquet, adm_points.parquet and adm_lines.parquet, and their union per level catalog/global/adm{n}-{geom}/adm{n}_{geom}.parquet (geom = polygons, points, lines; mirrors the international catalog's adm0-{geom} collections)
 app/_02_export/  → tile and register the catalog/iso3/ and catalog/global/ collections with portolan (--push uploads)
 app/sources.py   → locate or download cod-app's source/ layers and source_metadata, conform and split them by clip part
 app/publish/     → shared portolan helpers (tiling, metadata, add, readme/check, push)
@@ -26,11 +26,11 @@ OCHA-DAP/cod-app picks one source per location and publishes it in the cod-site 
 
 ## Catalog and Schema
 
-`catalog/` is the portolan catalog published to `source.coop/fieldmaps/subnational` and the source of truth: `iso3/{iso3}/` holds the edge-matched layers of one world-view iso3 (`iso3` of `parent.parquet`) for levels 1 to 4, and `global/adm{n}-{geom}/` their union, one collection per layer. Column names stay within 10 characters for Shapefile export.
+`catalog/` is the portolan catalog published to `source.coop/fieldmaps/subnational` and the source of truth: `iso3/{iso3}/` holds the edge-matched layers of one world-view iso3 (`iso3` of `parent.parquet`): `adm{n}_polygons` for levels 1 to 4, `adm_points` and `adm_lines` with every level. `global/adm{n}-{geom}/` holds their union per level, one collection per layer: polygons of level n, points and lines with `level` <= n. A layer with no rows is not written. Column names stay within 10 characters for Shapefile export.
 
 - `adm{n}_polygons`: `adm{k}_{pcode,name,name1..3,type,srcid}` for k = n..0, `version` (1), `updated` (null), `valid_from` (the pick's `valid_from`), `valid_to`, `lang..lang3`, the pick's `source, producer, publisher, licence, url`, the 15 world-view columns of the international ADM0 (`isonum` .. `wld_notes`), `area_sqkm` (Equal Earth), `level` (the deepest real level a unit represents: its source depth up to n, 0 for an ADM0 fill) and geometry. `adm{n}_pcode` is cod-app's P-code; ADM0 fill units take their clip part's `adm0_src` (`JAM_2`, `XKA`) at every level.
-- `adm{n}_points`: `pcode, name..name3, type, srcid, level` (the polygon's `level`), geometry.
-- `adm{n}_lines`: `a_`/`b_` `pcode, name..name3, type, srcid` labelled at the line's own level, `a_iso3`/`b_iso3` (world-view iso3 of each side), `level` 1..n (each line once at the coarsest level it bounds), geometry.
+- `adm_points` / `adm{n}_points`: `pcode, name..name3, type, srcid, level`, geometry. One point per unit at its own `level`, never a copied-down unit; an ADM0 fill once at `level` 0.
+- `adm_lines` / `adm{n}_lines`: `a_`/`b_` `pcode, name..name3, type, srcid` labelled at the line's own level, `a_iso3`/`b_iso3` (world-view iso3 of each side), `level` (each line once at the coarsest level it bounds), geometry.
 
 Points and lines are lean and pair with the international ADM0 layers for country columns, coastlines and borders.
 
@@ -41,7 +41,7 @@ Every build is full: `app/_01_build/` runs one job per world-view iso3 (`WORKERS
 - `stage` writes each input key's layer padded to every level up to `MAX_LVL`, so `fill_schema` copies its deepest level down, with its provenance and an internal `src_lvl` that the merge turns into `level`.
 - `edge_mosaic` clips the code's keys to its parent rows of `tmp/build/parent.parquet` with only their originals, filling parts no key covers from `ADM0_FILL`, then `package(min_level=1)` writes `admin{n}`, `points` and `lines`, coded by `adm{n}_pcode`. A key whose original has one unit is not an input, a key with no parent row raises, and a code with no input key goes through `schema_fill` and `package` alone. A code with several `adm0_pcode` values gets its lines from `package_lines` on a copy with one `adm0_pcode`, so edges between parts are lines at their adm1..4 level.
 
-`_01c_merge.py` writes each code's 12 layers, then their union to `tmp/build/global/`, all in Hilbert order (the code's layers in 8 MB row groups, `ISO3_PARQUET_OPTS`), and raises unless every global level has distinct non-null pcodes, one point per polygon with a matching pcode, every expected column, and per-code lines with `adm_lvl` 1..`MAX_LVL`. It then merges the issues and validation summaries into `tmp/build/issues/`, moves the layers into `catalog/global/` and `catalog/iso3/{iso3}/` (`portolan rm` on codes not built), and deletes `tmp/build/iso3/`.
+`_01c_merge.py` writes each code's layers, deleting any with no rows, then their union per level to `tmp/build/global/`, all in Hilbert order (the code's layers in 8 MB row groups, `ISO3_PARQUET_OPTS`), and raises unless every global level has distinct non-null pcodes, distinct point pcodes, a point for each polygon of `level` 0 or n and a polygon for each such point, every expected column, and per-code lines with `adm_lvl` 1..`MAX_LVL`. It then merges the issues and validation summaries into `tmp/build/issues/`, moves the layers into `catalog/global/` and `catalog/iso3/{iso3}/` (`portolan rm` on codes and layers not built), and deletes `tmp/build/iso3/`.
 
 ADM0 clip layers: `https://data.source.coop/fieldmaps/international` (or the local `../international/catalog`). The clip is the humanitarian ADM0 with each `CLIP_PARTS` parent (`app/adm0.py`) replaced by its disaggregated parts, renamed `{ISO3}_{n}`. An input key matching a part covers that part; otherwise every part of its iso3 merges under the key.
 

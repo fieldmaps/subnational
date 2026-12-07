@@ -112,12 +112,19 @@ def write_parent(keys: list[str]) -> None:
         )
 
 
-def stage(conn: duckdb.DuckDBPyConnection, key: str, meta: dict, dest: Path) -> None:
+def stage(
+    conn: duckdb.DuckDBPyConnection,
+    key: str,
+    meta: dict,
+    dest: Path,
+    tier: str = "extended",
+) -> None:
     """Write key's layer with every level's columns, its depth and provenance.
 
     Levels past the source's depth stay null so schema_fill copies the deepest down.
     """
-    path = input_path(key)
+    base = key.split("_", maxsplit=1)[0]
+    path = input_path(key) if tier == "extended" else source_path(tier, base)
     have = {r[0] for r in conn.execute(f"DESCRIBE FROM '{path}'").fetchall()}
     d = meta[SRC_LVL]
     # A row repeating a parent's pcode is that parent copied down: its level.

@@ -13,7 +13,7 @@ from app.config import PARQUET_OPTS
 from app.sources import one_unit_bases, source_dir
 from app.utils import get_conn
 
-from ._01a_inputs import PARENT, input_path, stage, staged_columns
+from ._01a_inputs import PARENT, SRC_LVL, input_path, stage, staged_columns
 from .config import (
     ADM0_FILL,
     BUILD_DIR,
@@ -180,6 +180,8 @@ def _package(code: str, work: Path, filled: Path) -> None:
         block=False,
         threads=THREADS,
         tmp_dir=work,
+        # A coarser unit is as real as its shallowest row; sum would overcount.
+        aggregations={SRC_LVL: "min"},
     )
     lines_input = work / "lines_input.parquet"
     with closing(get_conn(threads=THREADS)) as conn:

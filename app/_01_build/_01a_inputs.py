@@ -121,7 +121,12 @@ def stage(conn: duckdb.DuckDBPyConnection, key: str, meta: dict, dest: Path) -> 
     have = {r[0] for r in conn.execute(f"DESCRIBE FROM '{path}'").fetchall()}
     d = meta[SRC_LVL]
     # A row repeating a parent's pcode is that parent copied down: its level.
-    when = " ".join(f"WHEN adm{k}_pcode = adm{d}_pcode THEN {k}" for k in range(1, d))
+    when = " ".join(
+        "WHEN "
+        + " AND ".join(f"adm{j}_pcode = adm{d}_pcode" for j in range(k, d))
+        + f" THEN {k}"
+        for k in range(1, d)
+    )
     fixed = {
         "version": "1",
         "updated": "NULL::DATE",

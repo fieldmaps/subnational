@@ -78,8 +78,8 @@ def _write_code(conn: duckdb.DuckDBPyConnection, work: Path) -> None:
         for lvl in _LEVELS
     }
     units = " UNION ALL ".join(
-        f"SELECT {lvl} AS lvl, adm{lvl}_pcode AS pcode, level "
-        f"FROM '{work}/adm{lvl}_polygons.parquet'"
+        f"SELECT {lvl} AS lvl, adm{lvl}_pcode AS pcode, min(level) AS level "
+        f"FROM '{work}/adm{lvl}_polygons.parquet' GROUP BY ALL"
         for lvl in _LEVELS
     )
     # A point stays only at its unit's own level, an ADM0 fill once (package level
@@ -159,8 +159,8 @@ def _move_codes(codes: list[Path]) -> None:
 
 
 def _check(conn: duckdb.DuckDBPyConnection, lvl: int) -> None:
-    """Raise unless pcodes are unique, level-n units pair with points, columns kept."""
-    poly, pts = STAGE_DIR / _name(lvl, "polygons"), STAGE_DIR / _name(lvl, "points")
+    """Raise on missing columns; add pcode problems to the pcode_issues table."""
+    poly = STAGE_DIR / _name(lvl, "polygons")
     have = {r[0] for r in conn.execute(f"DESCRIBE FROM '{poly}'").fetchall()}
     want = {
         c
@@ -170,25 +170,47 @@ def _check(conn: duckdb.DuckDBPyConnection, lvl: int) -> None:
     if missing := want - have:
         msg = f"adm{lvl}_polygons is missing {sorted(missing)}"
         raise ValueError(msg)
-    n_poly, n_codes, n_pts, n_pt_codes, n_unlabelled, n_orphan = conn.execute(f"""--sql
-        SELECT (SELECT count(*) FROM '{poly}'),
-               (SELECT count(DISTINCT adm{lvl}_pcode) FROM '{poly}'),
-               (SELECT count(*) FROM '{pts}'),
-               (SELECT count(DISTINCT pcode) FROM '{pts}'),
-               (SELECT count(*) FROM (FROM '{poly}' WHERE level IN (0, {lvl})) g
-                ANTI JOIN '{pts}' p ON g.adm{lvl}_pcode = p.pcode),
-               (SELECT count(*) FROM '{pts}' p WHERE p.level IS NULL)
-               + (SELECT count(*) FROM (FROM '{pts}' WHERE level IN (0, {lvl})) p
-                  ANTI JOIN '{poly}' g ON p.pcode = g.adm{lvl}_pcode)
-    """).fetchall()[0]
-    if not 0 < n_poly == n_codes or n_pts != n_pt_codes or n_unlabelled or n_orphan:
-        msg = (
-            f"adm{lvl}: {n_poly} polygons, {n_codes} pcodes, {n_pts} points, "
-            f"{n_pt_codes} point pcodes, {n_unlabelled} level-{lvl} polygons "
-            f"with no point, {n_orphan} points with no polygon"
-        )
-        raise ValueError(msg)
-    logger.info("adm%d: %d polygons, %d points", lvl, n_poly, n_pts)
+    g = (
+        f"(SELECT upper({_CODE}) AS build_iso3, adm{lvl}_pcode AS pcode, level "
+        f"FROM read_parquet("
+        f"'{CODES_DIR}/*/adm{lvl}_polygons.parquet', filename = true))"
+    )
+    p = (
+        f"(SELECT upper({_CODE}) AS build_iso3, pcode, level FROM read_parquet("
+        f"'{CODES_DIR}/*/adm_points.parquet', filename = true) "
+        f"WHERE level IS NULL OR level <= {lvl})"
+    )
+    conn.execute(f"""--sql
+        CREATE TABLE IF NOT EXISTS pcode_issues (
+            level INTEGER, kind VARCHAR, build_iso3 VARCHAR, pcode VARCHAR);
+        INSERT INTO pcode_issues
+        SELECT {lvl}, 'polygon pcode null', build_iso3, pcode FROM {g}
+        WHERE pcode IS NULL
+        UNION ALL
+        SELECT {lvl}, 'polygon pcode repeated', build_iso3, pcode FROM {g}
+        QUALIFY count(*) OVER (PARTITION BY pcode) > 1 AND pcode IS NOT NULL
+        UNION ALL
+        SELECT {lvl}, 'point pcode null', build_iso3, pcode FROM {p} WHERE pcode IS NULL
+        UNION ALL
+        SELECT {lvl}, 'point pcode repeated', build_iso3, pcode FROM {p}
+        QUALIFY count(*) OVER (PARTITION BY pcode) > 1 AND pcode IS NOT NULL
+        UNION ALL
+        SELECT {lvl}, 'polygon with no point', build_iso3, pcode
+        FROM (FROM {g} WHERE level IN (0, {lvl}) AND pcode IS NOT NULL) a
+        WHERE NOT EXISTS (
+            FROM {p} b WHERE b.build_iso3 = a.build_iso3 AND b.pcode = a.pcode)
+        UNION ALL
+        SELECT {lvl}, 'point with no polygon', build_iso3, pcode
+        FROM (FROM {p} WHERE (level IS NULL OR level IN (0, {lvl}))
+                             AND pcode IS NOT NULL) a
+        WHERE a.level IS NULL OR NOT EXISTS (
+            FROM {g} b WHERE b.build_iso3 = a.build_iso3 AND b.pcode = a.pcode)
+    """)
+    for kind, n in conn.execute(
+        "SELECT kind, count(*) FROM pcode_issues WHERE level = ? GROUP BY 1 ORDER BY 1",
+        [lvl],
+    ).fetchall():
+        logger.warning("adm%d: %d %s", lvl, n, kind)
 
 
 def _check_lines(conn: duckdb.DuckDBPyConnection) -> None:
@@ -231,4 +253,8 @@ def _merge_issues(conn: duckdb.DuckDBPyConnection) -> None:
         logger.warning(
             "package: %d %s %s error(s) in %d code(s)", count, stage, kind, codes
         )
+    conn.execute(f"""--sql
+        COPY (FROM pcode_issues ORDER BY level, kind, build_iso3, pcode)
+        TO '{ISSUES_DIR / "pcode_issues.parquet"}' {PARQUET_OPTS}
+    """)
     logger.info("issues and validation summary: %s", ISSUES_DIR)

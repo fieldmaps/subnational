@@ -119,8 +119,21 @@ def stage(conn: duckdb.DuckDBPyConnection, key: str, meta: dict, dest: Path) -> 
     """
     path = input_path(key)
     have = {r[0] for r in conn.execute(f"DESCRIBE FROM '{path}'").fetchall()}
-    fixed = {"version": "1", "updated": "NULL::DATE", "valid_to": "NULL::DATE"}
-    params = {c: meta[c] for c in ("valid_from", SRC_LVL, *PROVENANCE)}
+    d = meta[SRC_LVL]
+    # A row repeating a parent's pcode is that parent copied down: its level.
+    when = " ".join(
+        "WHEN "
+        + " AND ".join(f"adm{j}_pcode = adm{d}_pcode" for j in range(k, d))
+        + f" THEN {k}"
+        for k in range(1, d)
+    )
+    fixed = {
+        "version": "1",
+        "updated": "NULL::DATE",
+        "valid_to": "NULL::DATE",
+        SRC_LVL: f"(CASE {when} ELSE {d} END)" if when else str(d),
+    }
+    params = {c: meta[c] for c in ("valid_from", *PROVENANCE)}
     cols = [
         f"${MATCH_KEY}::VARCHAR AS {MATCH_KEY}",
         *(

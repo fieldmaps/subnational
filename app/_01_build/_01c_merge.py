@@ -16,11 +16,12 @@ from app.config import (
     PARQUET_OPTS,
 )
 from app.publish.utils import portolan
+from app.sources import depth, one_unit_bases, source_dir
 from app.utils import get_conn, global_path
 
-from ._01a_inputs import SRC_LVL, staged_columns
+from ._01a_inputs import PARENT, SRC_LVL, staged_columns
 from ._01b_codes import CODES_DIR
-from .config import BUILD_DIR, MATCH_KEY, WLD_COLS
+from .config import BUILD_DIR, ISO3, MATCH_KEY, WLD_COLS
 
 logger = getLogger(__name__)
 
@@ -56,6 +57,7 @@ def merge() -> None:
             for geom in GEOMS:
                 _copy(conn, _global_src(lvl, geom), STAGE_DIR / _name(lvl, geom))
             _check(conn, lvl)
+        _check_dropped(conn)
         _merge_issues(conn)
     for lvl, geom in _GLOBAL:
         dest = global_path(lvl, geom)
@@ -222,6 +224,55 @@ def _check_lines(conn: duckdb.DuckDBPyConnection) -> None:
     if bad:
         msg = f"{bad} per-code lines with a null adm_lvl or one outside 1..{MAX_LVL}"
         raise ValueError(msg)
+
+
+def _check_dropped(conn: duckdb.DuckDBPyConnection) -> None:
+    """List each original unit with no polygon; raise if it lies outside every ADM0."""
+    skip = one_unit_bases(conn)
+    for path in sorted(source_dir().glob("*/*_original.parquet")):
+        if path.parent.name in skip:
+            continue
+        d = depth(conn, path)
+        conn.execute(f"""--sql
+            CREATE OR REPLACE TEMP TABLE miss AS
+            SELECT adm{d}_pcode AS pcode, ST_Union_Agg(geometry) AS geometry
+            FROM '{path}'
+            WHERE adm{d}_pcode IS NOT NULL AND adm{d}_pcode NOT IN (
+                SELECT adm{d}_pcode FROM '{STAGE_DIR / _name(d, "polygons")}'
+                WHERE adm{d}_pcode IS NOT NULL)
+            GROUP BY 1
+        """)
+        if not conn.execute("SELECT count(*) FROM miss").fetchall()[0][0]:
+            continue
+        conn.execute(f"""--sql
+            INSERT INTO pcode_issues
+            WITH m AS (
+                SELECT pcode, geometry, ST_XMin(geometry) AS x0,
+                    ST_XMax(geometry) AS x1, ST_YMin(geometry) AS y0,
+                    ST_YMax(geometry) AS y1
+                FROM miss
+            ), p AS (
+                SELECT {ISO3}, geom, ST_XMin(geom) AS x0, ST_XMax(geom) AS x1,
+                    ST_YMin(geom) AS y0, ST_YMax(geom) AS y1
+                FROM '{PARENT}'
+            )
+            SELECT {d}, 'unit dropped',
+                string_agg(DISTINCT p.{ISO3}, ',' ORDER BY p.{ISO3}), m.pcode
+            FROM m LEFT JOIN p
+              ON p.x0 <= m.x1 AND p.x1 >= m.x0 AND p.y0 <= m.y1 AND p.y1 >= m.y0
+             AND ST_Intersects(p.geom, m.geometry)
+            GROUP BY m.pcode
+        """)
+    rows = conn.execute(
+        "SELECT kind, count(*), count(*) FILTER (build_iso3 IS NULL) "
+        "FROM pcode_issues WHERE kind = 'unit dropped' GROUP BY 1"
+    ).fetchall()
+    for _, n, lost in rows:
+        if n - lost:
+            logger.warning("%d source unit(s) dropped inside an ADM0 unit", n - lost)
+        if lost:
+            msg = f"{lost} source unit(s) outside every ADM0 were not added back"
+            raise ValueError(msg)
 
 
 def _merge_issues(conn: duckdb.DuckDBPyConnection) -> None:

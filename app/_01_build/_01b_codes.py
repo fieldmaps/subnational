@@ -218,7 +218,14 @@ def _add_back(code: str, work: Path, inputs: dict[str, dict], filled: Path) -> N
             return
         conn.execute(f"COPY ({union}) TO '{rows}' {PARQUET_OPTS}")
     logger.info("%s: %d unit(s) added back outside the ADM0", code, n)
-    schema_fill(rows, added, name_field=NAME_FIELD, code_field=CODE_FIELD)
+    schema_fill(
+        rows,
+        added,
+        name_field=NAME_FIELD,
+        code_field=CODE_FIELD,
+        threads=THREADS,
+        tmp_dir=work,
+    )
     merged = work / "filled_added.parquet"
     with closing(get_conn(threads=THREADS)) as conn:
         cols = conn.execute(f"DESCRIBE FROM '{filled}'").fetchall()

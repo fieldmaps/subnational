@@ -32,7 +32,7 @@ OCHA-DAP/cod-app picks one source per location and publishes it in the cod-site 
 - `adm_points` / `adm{n}_points`: `pcode, name..name3, type, srcid, level`, geometry. One point per unit at its own `level`, never a copied-down unit; an ADM0 fill once at `level` 0.
 - `adm_lines` / `adm{n}_lines`: `a_`/`b_` `pcode, name..name3, type, srcid` labelled at the line's own level, `a_iso3`/`b_iso3` (world-view iso3 of each side), `level` (each line once at the coarsest level it bounds), geometry.
 
-Points and lines are lean and pair with the international ADM0 layers for country columns, coastlines and borders. Polygons lie within the international ADM0 except for source units on land it lacks, such as small islands.
+Points and lines are lean and pair with the international ADM0 layers for country columns, coastlines and borders. Polygons lie within the international ADM0 except for whole source units on land it lacks, such as small islands. An island part of a kept unit outside the ADM0 is clipped away.
 
 ## Build
 

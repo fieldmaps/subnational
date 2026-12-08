@@ -268,7 +268,8 @@ def _check_dropped(conn: duckdb.DuckDBPyConnection) -> None:
         "FROM pcode_issues WHERE kind = 'unit dropped' GROUP BY 1"
     ).fetchall()
     for _, n, lost in rows:
-        logger.warning("%d source unit(s) dropped inside another ADM0 unit", n - lost)
+        if n - lost:
+            logger.warning("%d source unit(s) dropped inside an ADM0 unit", n - lost)
         if lost:
             msg = f"{lost} source unit(s) outside every ADM0 were not added back"
             raise ValueError(msg)

@@ -46,10 +46,15 @@ _TAIL = (
     ("lang3", "VARCHAR"),
     ("geometry", "GEOMETRY"),
 )
-# Clips any part past the poles or antimeridian back to lon/lat.
+# Shifts any part past the antimeridian by 360 degrees and clips at the poles.
 CLAMP = """CASE WHEN ST_XMin(geometry) < -180 OR ST_XMax(geometry) > 180
     OR ST_YMin(geometry) < -90 OR ST_YMax(geometry) > 90
-    THEN ST_Intersection(geometry, ST_MakeEnvelope(-180, -90, 180, 90))
+    THEN ST_CollectionExtract(ST_Union(ST_Union(
+        ST_Intersection(geometry, ST_MakeEnvelope(-180, -90, 180, 90)),
+        ST_Affine(ST_Intersection(geometry, ST_MakeEnvelope(180, -90, 540, 90)),
+            1, 0, 0, 1, -360, 0)),
+        ST_Affine(ST_Intersection(geometry, ST_MakeEnvelope(-540, -90, -180, 90)),
+            1, 0, 0, 1, 360, 0)), 3)
     ELSE geometry END"""
 
 

@@ -36,8 +36,8 @@ _ORDER = (
     "ST_Hilbert(geometry, "
     "{'min_x': -180, 'min_y': -90, 'max_x': 180, 'max_y': 90}::BOX_2D)"
 )
-# Area in an equal-area projection (Equal Earth), as the COD-AB schema asks.
-_AREA = "ST_Area(ST_Transform(geometry, 'OGC:CRS84', 'EPSG:8857')) / 1e6"
+# Area in the equal-area EPSG:6933, as cod-app measures it.
+_AREA = "ST_Area(ST_Transform(geometry, 'OGC:CRS84', 'EPSG:6933')) / 1e6"
 _LEVELS = range(1, MAX_LVL + 1)
 _GLOBAL = list(product(_LEVELS, GEOMS))
 # A code's polygons per level, then its points and lines with every level.
